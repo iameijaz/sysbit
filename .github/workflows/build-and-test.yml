@@ -1,0 +1,67 @@
+name: Build and Test
+
+on:
+  push:
+    branches: [ "main", "develop" ]
+  pull_request:
+    branches: [ "main" ]
+
+permissions:
+  contents: read
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Build
+      run: gcc -Wall -Wextra -O2 -std=c99 -o sysbit sysbit.c -lm
+
+    - name: Test --version
+      run: ./sysbit --version
+
+    - name: Test --help
+      run: ./sysbit --help
+
+    - name: Test full table output
+      run: ./sysbit
+
+    - name: Test compact output
+      run: ./sysbit -c
+
+    - name: Test JSON output
+      run: ./sysbit -j
+
+    - name: Validate JSON structure
+      run: |
+        ./sysbit -j | python3 -c "
+        import json, sys
+        d = json.load(sys.stdin)
+        assert 'cpu' in d, 'missing cpu'
+        assert 'memory' in d, 'missing memory'
+        assert 'disk' in d, 'missing disk'
+        assert 'network' in d, 'missing network'
+        assert 'uptime_s' in d, 'missing uptime_s'
+        assert isinstance(d['cpu']['usage_pct'], float), 'cpu.usage_pct not float'
+        assert d['memory']['total'] > 0, 'memory total is 0'
+        print('JSON structure: OK')
+        "
+
+    - name: Test disk path flag
+      run: ./sysbit -j --disk /tmp
+
+    - name: Test no-color flag
+      run: ./sysbit --no-color
+
+    - name: Test make
+      run: make clean && make
+
+    - name: Test make install
+      run: sudo make install && which sysbit && sysbit --version
+
+    - name: Upload binary
+      uses: actions/upload-artifact@v4
+      with:
+        name: sysbit-linux
+        path: sysbit
